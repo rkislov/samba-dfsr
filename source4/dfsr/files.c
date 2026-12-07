@@ -11,7 +11,7 @@
 #include "lib/dbwrap/dbwrap_open.h"
 #include "lib/dbwrap/dbwrap_tdb.h"
 #include "lib/tdb_wrap/tdb_wrap.h"
-#include "ntvfs/posix/posix_eadb.h"
+#include "lib/posix_xattr/posix_eadb.h"
 #include "source3/lib/xattr_tdb.h"
 #include "param/param.h"
 #include "dfsr/files.h"
@@ -499,7 +499,7 @@ static NTSTATUS write_acl(TALLOC_CTX *ctx,
 		if (!db) {
 			return map_nt_error_from_unix_common(errno);
 		}
-		return push_xattr_blob_tdb_raw(
+		return push_xattr_blob_tdb(
 			db, XATTR_NTACL_NAME, NULL, fd, blob);
 	}
 	if (fsetxattr(fd, XATTR_NTACL_NAME, blob->data, blob->length, 0)) {
