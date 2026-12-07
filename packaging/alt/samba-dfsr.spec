@@ -15,7 +15,7 @@ BuildRequires: libacl-devel libattr-devel libarchive-devel libicu-devel libjanss
 BuildRequires: libtirpc-devel libtasn1-devel libcap-devel libblkid-devel libbsd-devel
 BuildRequires: liburing-devel libutf8proc-devel libsqlite3-devel libkeyutils-devel libcrypt-devel
 BuildRequires: python3-module-cryptography rpcgen libsystemd-devel zlib-devel libxslt
-BuildRequires: python3-module-setuptools
+BuildRequires: python3-module-setuptools gpgme2-devel python3-module-gpg
 Requires: python3-module-dns python3-module-cryptography
 
 %define dfsroot /opt/samba-dfsr
