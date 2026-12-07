@@ -7,6 +7,17 @@ if (( $# != 3 )); then
 fi
 spec=$(realpath "$2")
 out=$(mkdir -p "$3" && realpath "$3")
+if (( EUID == 0 )); then
+    id dfsrbuild >/dev/null 2>&1 || useradd -m -s /bin/bash dfsrbuild
+    work=$(mktemp -d /var/tmp/dfsr-rpm.XXXXXXXX)
+    chown dfsrbuild "$work"
+    trap 'rm -rf -- "$work"' EXIT
+    install -m644 "$1" "$work/source.tar.gz"
+    install -m644 "$spec" "$work/samba-dfsr.spec"
+    runuser -u dfsrbuild -- bash "$0" "$work/source.tar.gz" "$work/samba-dfsr.spec" "$work/results"
+    cp "$work"/results/*.rpm "$out/"
+    exit 0
+fi
 top=$(rpm --eval '%_topdir')
 source_dir=$(rpm --eval '%_sourcedir')
 mkdir -p "$source_dir"
