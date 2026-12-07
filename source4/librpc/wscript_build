@@ -470,6 +470,13 @@ bld.SAMBA_PYTHON('python_unixinfo',
         cflags_end=gen_cflags
         )
 
+bld.SAMBA_PYTHON('python_frstrans',
+        source='../../librpc/gen_ndr/py_frstrans.c',
+        deps='RPC_NDR_FRSTRANS %s %s' % (pytalloc_util, pyrpc_util),
+        realname='samba/dcerpc/frstrans.so',
+        cflags_end=gen_cflags
+        )
+
 
 bld.SAMBA_PYTHON('python_irpc',
         source='gen_ndr/py_irpc.c',

@@ -52,6 +52,11 @@ bld.SAMBA_PIDL_LIST('PIDL',
                     options='--header --ndr-parser --client --python --server',
                     output_dir='../gen_ndr')
 
+bld.SAMBA_PIDL_LIST('PIDL',
+                    'frstrans.idl',
+                    options='--header --ndr-parser --client --python --server',
+                    output_dir='../gen_ndr')
+
 # DCE/RPC protocols which Samba does not implement a client or server
 # for.  We don't generate a fuzzer for these as they are unreachable
 #
@@ -64,7 +69,6 @@ bld.SAMBA_PIDL_LIST('PIDL',
                     dbgidl.idl
                     dsbackup.idl
                     efs.idl
-                    frstrans.idl
                     frsrpc.idl
                     keysvc.idl
                     msgsvc.idl
