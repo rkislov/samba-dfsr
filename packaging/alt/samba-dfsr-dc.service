@@ -1,0 +1,14 @@
+[Unit]
+Description=Samba DFS-R AD domain controller
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/samba-dfsr/etc/smb.conf
+
+[Service]
+Type=simple
+ExecStart=/opt/samba-dfsr/sbin/samba --foreground --no-process-group
+LimitNOFILE=16384
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+[Unit]
+Description=Pull files from DFS Replication partners
+After=samba-dfsr-dc.service
+Requires=samba-dfsr-dc.service
+ConditionPathExists=/opt/samba-dfsr/etc/smb.conf
+
+[Service]
+Type=simple
+ExecStart=/opt/samba-dfsr/bin/samba-tool domain dfsr sync -P --interval 20 --retry-max 60
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

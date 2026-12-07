@@ -33,13 +33,10 @@ and waits for the next open window before contacting a partner.
 
 The client pulls the version vector, pages update records, downloads each
 staged file stream, checks its SHA-1, and applies file data and NT security
-descriptors under `local_root`. The current stream reader supports the
-uncompressed XPRESS blocks emitted by this endpoint. The server reads each
+descriptors under `local_root`. The C stream reader handles both literal blocks and XPRESS Huffman blocks. The server reads each
 regular file once to calculate the advertised SHA-1, then streams it from the
 same open descriptor in 8 KiB blocks as the client requests data. A change to
-the source size or timestamps invalidates the transfer. The receiver writes to
-a temporary file in the destination directory and verifies the stream before
-renaming it.
+the source size or timestamps invalidates the transfer. The receiver stages incoming file data under DfsrPrivate on the destination volume and verifies the stream before publication.
 
 When partners independently recreate a file at the same path, Windows can
 reject the Samba file's UID with a name-conflict tombstone. The pull client

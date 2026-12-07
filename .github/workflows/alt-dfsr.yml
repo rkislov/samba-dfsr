@@ -1,0 +1,34 @@
+name: ALT p11 DFS-R RPMs
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  rpm:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - name: Archive the checked-out source
+        run: |
+          mkdir -p "$RUNNER_TEMP/input" "$RUNNER_TEMP/rpms"
+          git archive --format=tar.gz --prefix=samba-dfsr-4.25.2/ HEAD > "$RUNNER_TEMP/input/samba-dfsr-4.25.2.tar.gz"
+      - name: Compile Samba and package the server and tools
+        run: |
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/input:/input:ro" -v "$RUNNER_TEMP/rpms:/out" alt:p11 bash /src/packaging/alt/build-container.sh
+      - name: Install RPMs together on a clean ALT p11 system
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/rpms:/out:ro" -v "$PWD:/src:ro" alt:p11 bash /src/packaging/alt/test-install.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: samba-dfsr-p11-${{ matrix.arch }}
+          path: ${{ runner.temp }}/rpms/*.rpm
+          if-no-files-found: error
