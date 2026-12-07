@@ -33,6 +33,7 @@ from .common import (common_join_options, common_ntvfs_options,
                      common_provision_join_options)
 from .dcpromo import cmd_domain_dcpromo
 from .demote import cmd_domain_demote
+from .dfsr import cmd_domain_dfsr
 from .functional_prep import cmd_domain_functional_prep
 from .info import cmd_domain_info
 from .join import cmd_domain_join
@@ -63,6 +64,7 @@ class cmd_domain(SuperCommand):
         subcommands["demote"] = cmd_domain_demote()
         subcommands["provision"] = cmd_domain_provision()
         subcommands["dcpromo"] = cmd_domain_dcpromo()
+        subcommands["dfsr"] = cmd_domain_dfsr()
         subcommands["kds"] = cmd_domain_kds()
         subcommands["level"] = cmd_domain_level()
         subcommands["passwordsettings"] = cmd_domain_passwordsettings()
