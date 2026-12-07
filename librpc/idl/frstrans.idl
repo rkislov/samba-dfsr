@@ -5,12 +5,19 @@ import "misc.idl";
 [
   uuid("897e2e5f-93f3-4376-9c9c-fd2277495c27"),
   version(1.0),
-  endpoint("ncacn_ip_tcp:", "ncalrpc:"),
+  endpoint("ncacn_ip_tcp:"),
   helpstring("File Replication Service DFS-R"),
   pointer_default(unique)
 ]
 interface frstrans
 {
+	const uint32 FRS_ERROR_CONNECTION_INVALID = 0x2342;
+	const uint32 FRS_ERROR_CONTENTSET_NOT_FOUND = 0x2344;
+	const uint32 FRSTRANS_JOURNAL_MAX_RECORDS = 16384;
+	const uint32 FRS_ERROR_INCOMPATIBLE_VERSION = 0x235a;
+	const uint32 FRS_ERROR_CONTENTSET_READ_ONLY = 0x2375;
+	const uint32 FRSTRANS_RECORDS_MAX = 1024;
+
 	/*****************/
 	/* Function 0x00 */
 	WERROR frstrans_CheckConnectivity(
@@ -22,7 +29,9 @@ interface frstrans
 	/* Function 0x01 */
 	typedef [v1_enum,flag(NDR_PAHEX)] enum {
 		FRSTRANS_PROTOCOL_VERSION_W2K3R2		= 0x00050000,
-		FRSTRANS_PROTOCOL_VERSION_LONGHORN_SERVER	= 0x00050002
+		FRSTRANS_PROTOCOL_VERSION_LONGHORN_SERVER	= 0x00050002,
+		FRSTRANS_PROTOCOL_VERSION_W2K12			= 0x00050003,
+		FRSTRANS_PROTOCOL_VERSION_W2K12R2		= 0x00050004
 	} frstrans_ProtocolVersion;
 
 	typedef [bitmap32bit] bitmap {
@@ -58,6 +67,11 @@ interface frstrans
 		FRSTRANS_UPDATE_STATUS_MORE		= 0x0003
 	} frstrans_UpdateStatus;
 
+	typedef enum {
+		FRSTRANS_RECORDS_STATUS_DONE		= 0x0000,
+		FRSTRANS_RECORDS_STATUS_MORE		= 0x0001
+	} frstrans_RecordsStatus;
+
 	typedef [public] struct {
 		GUID db_guid;
 		hyper low;
@@ -80,7 +94,10 @@ interface frstrans
 		hyper gsvn_version;
 		GUID parent_db_guid;
 		hyper parent_version;
-		[string,charset(UTF16)] uint16 name[261];
+		/* [string] WCHAR name[261] transmits only the used UTF-16 units. */
+		[value(0),range(0,0)] uint32 __name_offset;
+		[value(strlen_m_term(name)),range(1,261)] uint32 __name_length;
+		[charset(UTF16)] uint16 name[__name_length];
 		uint32 flags;
 	} frstrans_Update;
 
@@ -91,7 +108,7 @@ interface frstrans
 		[in,range(0,1)] boolean32 hash_requested,
 		[in,range(0,2)]
 			frstrans_UpdateRequestType update_request_type,
-		[in] uint32 version_vector_diff_count,
+		[in,range(0,1024)] uint32 version_vector_diff_count,
 		[in,size_is(version_vector_diff_count)]
 			frstrans_VersionVector *version_vector_diff,
 		[out,ref,size_is(credits_available),length_is(*update_count)]
@@ -105,7 +122,7 @@ interface frstrans
 	/*****************/
 	/* Function 0x04 */
 	typedef enum {
-		FRSTRANS_VERSION_REQUEST_NORNAL_SYNC	= 0x0000,
+		FRSTRANS_VERSION_REQUEST_NORMAL_SYNC	= 0x0000,
 		FRSTRANS_VERSION_REQUEST_SLOW_SYNC	= 0x0001,
 		FRSTRANS_VERSION_REQUEST_SLAVE_SYNC	= 0x0002
 	} frstrans_VersionRequestType;
@@ -161,7 +178,17 @@ interface frstrans
 
 	/*****************/
 	/* Function 0x06 */
-	[todo] void FRSTRANS_REQUEST_RECORDS();
+	WERROR frstrans_RequestRecords(
+		[in] GUID connection_guid,
+		[in] GUID content_set_guid,
+		[in] GUID uid_db_guid,
+		[in] hyper uid_version,
+		[in,out,ref,range(0,FRSTRANS_RECORDS_MAX)] uint32 *max_records,
+		[out,ref] uint32 *num_records,
+		[out,ref] uint32 *num_bytes,
+		[out,ref,size_is(,*num_bytes)] uint8 **compressed_records,
+		[out,ref] frstrans_RecordsStatus *records_status
+	);
 
 	/*****************/
 	/* Function 0x07 */
@@ -169,7 +196,13 @@ interface frstrans
 
 	/*****************/
 	/* Function 0x08 */
-	[todo] void FRSTRANS_RAW_GET_FILE_DATA();
+	WERROR frstrans_RawGetFileData(
+		[in,out,ref] policy_handle *server_context,
+		[out,ref,size_is(buffer_size),length_is(*size_read)] uint8 *data_buffer,
+		[in,range(0,262144)] uint32 buffer_size,
+		[out,ref] uint32 *size_read,
+		[out,ref] boolean32 *is_end_of_file
+	);
 
 	/*****************/
 	/* Function 0x09 */
@@ -292,4 +325,67 @@ interface frstrans
 		[in,ref] policy_handle *server_context,
 		[out,ref] frstrans_BytePipe *byte_pipe
 		);
+	/* Private on-disk format. These structures are not RPC parameters. */
+	typedef [public] struct {
+		hyper local_version;
+		hyper inode;
+		hyper size;
+		NTTIME mtime;
+		GUID db_guid;
+		hyper version;
+		NTTIME clock;
+		NTTIME fence;
+		NTTIME create_time;
+		uint32 attributes;
+	} frstrans_InstalledVersion;
+
+	typedef [public] struct {
+		GUID db_guid;
+		hyper version;
+	} frstrans_ReplicaId;
+
+	/* Private receipt written before an imported file is made visible. */
+	typedef [public] struct {
+		frstrans_ReplicaId uid;
+		frstrans_InstalledVersion installed;
+		NTTIME published_ctime;
+		utf8string path;
+		uint8 token[16];
+	} frstrans_FileReceipt;
+
+	typedef struct {
+		utf8string path;
+		hyper uid;
+		hyper version;
+		hyper parent;
+		hyper inode;
+		hyper size;
+		NTTIME mtime;
+		NTTIME ctime;
+		NTTIME creation_time;
+		uint32 attributes;
+		boolean32 present;
+		/* Loaded from the per-UID installation record in the same TDB. */
+		[skip] frstrans_InstalledVersion *installed;
+		[skip] frstrans_ReplicaId *origin;
+		[skip] NTTIME origin_fence;
+	} frstrans_JournalRecord;
+
+	typedef [public] struct {
+		uint32 count;
+		[size_is(count)] frstrans_VersionVector *ranges;
+	} frstrans_JournalVector;
+
+	typedef [public] struct {
+		uint32 format_version;
+		GUID database_id;
+		utf8string root;
+		hyper root_device;
+		hyper root_inode;
+		hyper high_version;
+		[range(0,FRSTRANS_JOURNAL_MAX_RECORDS)] uint32 count;
+		[size_is(count)] frstrans_JournalRecord *records;
+		/* Stored separately so existing snapshots retain their encoding. */
+		[skip] frstrans_JournalVector known_versions;
+	} frstrans_Journal;
 }
