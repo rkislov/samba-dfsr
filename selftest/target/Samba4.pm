@@ -2885,6 +2885,9 @@ sub setup_ad_dc
 	# Disable certificate binding enforcement, to avoid
 	# breaking kerberos tests
 	my $conf_opts = "strong certificate binding enforcement = none\n";
+	$conf_opts .= "dcerpc endpoint servers = +winreg +srvsvc +rpcecho +frstrans\n";
+	$conf_opts .= "dfsr: source = yes\n";
+	$conf_opts .= "\n[dfsr-source]\npath = $path/dfsr-source\nread only = yes\n\n[global]\n";
 
 	return _setup_ad_dc($self, $path, $conf_opts, undef, undef, undef, "ADDOMAIN");
 }
