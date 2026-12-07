@@ -25,7 +25,7 @@ from samba import compression, ntstatus, werror
 from samba.auth import system_session
 from samba.credentials import Credentials, DONT_USE_KERBEROS
 from samba.dcerpc import frstrans, misc, security, xattr
-from samba.dfsr import DFSRReplicationClient, _xpress_blocks
+from samba.dfsr import DFSRReplicationClient, _read_staged_stream
 from samba.ndr import ndr_pack, ndr_unpack
 from samba.dsdb import UF_SERVER_TRUST_ACCOUNT, UF_WORKSTATION_TRUST_ACCOUNT
 from samba.param import LoadParm
@@ -287,14 +287,24 @@ class FrsClientFileRenameTests(TestCase):
                          (misc.GUID(str(first)), (1 << 32) + 40))
 
     def test_staged_file_with_compressed_and_literal_blocks(self):
-        plain = b"Windows edit " * 630 + b"!!"
-        self.assertEqual(len(plain), 8192)
-        compressed = compression.huffman_compress(plain)
-        tail = b"tail"
-        wire = (b"FRSX" + struct.pack("<4sII", b"XBLO", len(compressed), len(plain)) +
+        import io
+        from samba.ndr import ndr_pack
+        from samba.dcerpc import security
+        payload = b"Windows edit " * 630 + b"!!tail"
+        acl = ndr_pack(security.descriptor.from_sddl("O:SYG:SYD:", security.dom_sid("S-1-5-18")))
+        meta = bytearray(72)
+        struct.pack_into("<I", meta, 0, 3)
+        struct.pack_into("<Q", meta, 56, len(payload))
+        backup = struct.pack("<IIQI", 1, 0, len(payload), 0)
+        plain = (struct.pack("<III", 1, 72, 1) + meta + struct.pack("<III", 6, len(acl), 1) +
+                 acl + struct.pack("<III", 4, 0, 0) + backup + payload)
+        compressed, tail = compression.huffman_compress(plain[:8192]), plain[8192:]
+        wire = (b"FRSX" + struct.pack("<4sII", b"XBLO", len(compressed), 8192) +
                 compressed + struct.pack("<4sII", b"XBLO", len(tail), len(tail)) + tail)
         chunks = (wire[i:i + 17] for i in range(0, len(wire), 17))
-        self.assertEqual(list(_xpress_blocks(chunks)), [plain, tail])
+        dst = io.BytesIO()
+        _read_staged_stream(chunks, hashlib.sha1(acl + backup + payload).digest(), dst)
+        self.assertEqual(dst.getvalue(), payload)
 
     def test_old_tombstone_keeps_recreated_file(self):
         self.client._apply_update(self.update, None)

@@ -10,7 +10,6 @@
 
 import datetime
 import errno
-import hashlib
 import os
 import shutil
 import sqlite3
@@ -23,7 +22,7 @@ from contextlib import contextmanager
 
 import ldb
 import tdb
-from samba import compression, WERRORError
+from samba import _dfsr, compression, WERRORError
 from samba.auth_util import system_session_unix
 from samba.dcerpc import drsblobs, frstrans, misc, security
 from samba.ndr import ndr_pack, ndr_unpack
@@ -32,8 +31,6 @@ from samba.ntacls import setntacl
 
 _FILE_ATTRIBUTE_READONLY = 0x00000001
 _FILE_ATTRIBUTE_DIRECTORY = 0x00000010
-_MAX_BLOCK = 8192
-_MAX_SECURITY_DESCRIPTOR = 256 * 1024
 _TRANSFER_CHUNK = 256 * 1024
 _DFSR_ENDPOINT_GUID = "5bc1ed07-f5f5-485f-9dfd-6fd0acf9a23c"
 _ZERO_GUID = "00000000-0000-0000-0000-000000000000"
@@ -352,106 +349,13 @@ def sync_replication_target(target, lp_ctx, credentials, domain_sid,
         client.close()
 
 
-class _ChunkReader:
-    """Read bounded byte ranges across RPC replies or XPRESS blocks."""
-
-    def __init__(self, chunks):
-        self.chunks = iter(chunks)
-        self.pending = memoryview(b"")
-
-    def read(self, size):
-        result = bytearray()
-        while len(result) < size:
-            if not self.pending:
-                chunk = next(self.chunks, None)
-                if chunk is None:
-                    break
-                self.pending = memoryview(chunk)
-            take = min(size - len(result), len(self.pending))
-            result.extend(self.pending[:take])
-            self.pending = self.pending[take:]
-        return bytes(result)
-
-    def exact(self, size):
-        data = self.read(size)
-        if len(data) != size:
-            raise DFSRProtocolError("truncated staged stream")
-        return data
-
-
-def _xpress_blocks(chunks):
-    wire = _ChunkReader(chunks)
-    if wire.exact(4) != b"FRSX":
-        raise DFSRProtocolError("staged file does not start with FRSX")
-    while True:
-        header = wire.read(12)
-        if not header:
-            return
-        if len(header) != 12:
-            raise DFSRProtocolError("truncated XPRESS block header")
-        signature, compressed_size, plain_size = struct.unpack("<4sII", header)
-        if signature != b"XBLO" or not 0 < compressed_size <= plain_size <= _MAX_BLOCK:
-            raise DFSRProtocolError("invalid XPRESS block header")
-        block = wire.exact(compressed_size)
-        if compressed_size != plain_size:
-            block = compression.huffman_decompress(block, plain_size)
-        if len(block) != plain_size:
-            raise DFSRProtocolError("XPRESS block length mismatch")
-        yield block
-
-
 def _read_staged_stream(chunks, expected_hash, output):
-    stream = _ChunkReader(_xpress_blocks(chunks))
-    metadata = security_data = None
-    while True:
-        kind, size, flags = struct.unpack("<III", stream.exact(12))
-        if (kind, size, flags) == (4, 0, 0):
-            break
-        if kind == 1 and flags == 1 and size == 72 and metadata is None:
-            metadata = stream.exact(size)
-        elif (kind == 6 and flags == 1 and 0 < size <= _MAX_SECURITY_DESCRIPTOR
-              and security_data is None):
-            security_data = stream.exact(size)
-        else:
-            raise DFSRProtocolError("invalid or unsupported marshaling stream")
-
-    if metadata is None or security_data is None:
-        raise DFSRProtocolError("staged file is missing metadata or security data")
-    if struct.unpack_from("<I", metadata)[0] != 3:
-        raise DFSRProtocolError("unsupported file metadata version")
-    attributes = struct.unpack_from("<I", metadata, 40)[0]
-    size = struct.unpack_from("<Q", metadata, 56)[0]
-    is_directory = bool(attributes & _FILE_ATTRIBUTE_DIRECTORY)
-    if is_directory != (output is None):
-        raise DFSRProtocolError("staged object type does not match the update")
-
-    descriptor = ndr_unpack(security.descriptor, security_data)
-    digest = hashlib.sha1(security_data)
-    if is_directory:
-        if size not in (0, 4096):
-            raise DFSRProtocolError("directory has an unexpected file size")
-    else:
-        header = stream.exact(20)
-        stream_id, _, data_size, name_size = struct.unpack("<IIQI", header)
-        if stream_id != 1 or data_size != size or name_size != 0:
-            raise DFSRProtocolError("invalid MS-BKUP data stream")
-        digest.update(header)
-        remaining = size
-        while remaining:
-            chunk = stream.exact(min(_TRANSFER_CHUNK, remaining))
-            output.write(chunk)
-            digest.update(chunk)
-            remaining -= len(chunk)
-    if stream.read(1):
-        raise DFSRProtocolError("unexpected data after the staged object")
-    if any(expected_hash) and digest.digest() != bytes(expected_hash):
-        raise DFSRProtocolError("staged file SHA-1 does not match the update")
-    return {
-        "attributes": attributes,
-        "access_time": struct.unpack_from("<Q", metadata, 16)[0],
-        "write_time": struct.unpack_from("<Q", metadata, 24)[0],
-        "descriptor": descriptor,
-    }
+    try:
+        attributes, access, write, acl = _dfsr.receive(chunks, bytes(expected_hash), output)
+    except ValueError as exc:
+        raise DFSRProtocolError(str(exc)) from exc
+    return {"attributes": attributes, "access_time": access, "write_time": write,
+            "descriptor": ndr_unpack(security.descriptor, acl)}
 
 
 class DFSRReplicationClient:
