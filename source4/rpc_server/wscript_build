@@ -153,6 +153,14 @@ bld.SAMBA_MODULE('dcerpc_drsuapi',
                  )
 
 
+bld.SAMBA_MODULE('dcerpc_frstrans',
+                 source='frstrans/dcesrv_frstrans.c frstrans/journal.c frstrans/staging.c',
+                 subsystem='dcerpc_server',
+                 init_function='dcerpc_server_frstrans_init',
+                 deps='samdb DCERPC_COMMON NDR_FRSTRANS NDR_XATTR samba-security tdb-wrap util_tdb gnutls'
+                 )
+
+
 bld.SAMBA_MODULE('dcerpc_browser',
                  source='browser/dcesrv_browser.c',
                  subsystem='dcerpc_server',

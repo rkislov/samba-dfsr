@@ -4,6 +4,14 @@
                  xmlns:samba="http://www.samba.org/samba/DTD/samba-doc">
 <description>
 	<para>Specifies which DCE/RPC endpoint servers should be run.</para>
+	<para>Use <constant>+frstrans</constant> on an Active Directory domain
+	controller to enable the experimental MS-FRS2 endpoint. This endpoint
+	requires sealed RPC over TCP. It supports authorized folder sessions,
+	version vectors, slow sync record enumeration, file and directory metadata,
+	deletion records, and non-RDC file downloads. To expose a share, set
+	<constant>dfsr: source = yes</constant> on the share and use its absolute
+	path as the local DFS-R subscription root. RDC downloads, subordinate sync,
+	and change-order record requests are not implemented.</para>
 </description>
 
 <value type="default">epmapper, samr, netlogon, lsarpc, drsuapi, dssetup, unixinfo, browser, eventlog6, backupkey, dnsserver</value>
