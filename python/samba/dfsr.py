@@ -1658,30 +1658,11 @@ class DFSRReplicationClient:
                     pass
 
     def _download(self, update, connection_guid, output, require_version=False):
-        current, _, handle, _, first, eof = self.conn.InitializeFileTransferAsync(
-            connection_guid, update, False,
-            frstrans.FRSTRANS_STAGING_POLICY_SERVER_DEFAULTY, _TRANSFER_CHUNK)
-
-        def chunks():
-            nonlocal handle
-            yield bytes(first)
-            done = eof
-            while not done:
-                handle, chunk, done = self.conn.RawGetFileData(handle, _TRANSFER_CHUNK)
-                if not chunk and not done:
-                    raise DFSRProtocolError("peer returned no data before EOF")
-                yield bytes(chunk)
-
-        try:
-            if require_version and (not current.present or current.uid_db_guid != update.uid_db_guid or
-                    current.uid_version != update.uid_version or current.gsvn_db_guid != update.gsvn_db_guid or
-                    current.gsvn_version != update.gsvn_version or current.parent_db_guid != update.parent_db_guid or
-                    current.parent_version != update.parent_version or current.name != update.name):
-                raise DFSRProtocolError("conflict winner changed during transfer")
-            return _read_staged_stream(chunks(), current.sha1_hash, output)
-        finally:
-            if handle.handle_type or _guid_key(handle.uuid) != _ZERO_GUID:
-                self.conn.RdcClose(handle)
+        fd = -1 if output is None else output.fileno()
+        attributes, access, write, acl = _dfsr.download(
+            self.conn, connection_guid, update, fd, require_version)
+        return {"attributes": attributes, "access_time": access, "write_time": write,
+                "descriptor": ndr_unpack(security.descriptor, acl)}
 
     def _safe_path(self, relative):
         if os.path.isabs(relative):

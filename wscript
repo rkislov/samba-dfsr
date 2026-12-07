@@ -336,6 +336,8 @@ def configure(conf):
 
     if not (Options.options.without_ad_dc):
         conf.DEFINE('AD_DC_BUILD_IS_ENABLED', 1)
+        conf.CHECK_CFG(package='sqlite3', args='--cflags --libs', mandatory=True)
+        conf.CHECK_FUNCS_IN('sqlite3_open_v2', 'sqlite3', mandatory=True)
 
     # Check for flex before doing the embedded heimdal checks so we can bail if we don't have it.
     Logs.info("Checking for flex")

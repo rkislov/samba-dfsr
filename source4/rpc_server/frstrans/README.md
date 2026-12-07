@@ -1,45 +1,35 @@
-# Experimental FRS-R endpoint and pull client
+# Experimental DFS Replication for Samba AD DCs
 
-This directory implements an experimental MS-FRS2 RPC endpoint. The matching
-Python pull client is `python/samba/dfsr.py` and currently exposes a one-shot
-library API:
+The MS-FRS2 endpoint serves files from shares explicitly enabled for replication.
+The receiver in `source4/dfsr` discovers inbound connections from the local AD
+database, applies the configured schedule and persists its update ranges in
+SQLite. Both the RPC endpoint and the receiver run in C.
 
-```python
-from samba.dfsr import DFSRReplicationClient
+Enable `+frstrans` in `dcerpc endpoint servers`, and set `dfsr:source = yes`
+on a source share whose path matches its subscription in AD. The RPC endpoint
+requires packet privacy and checks the partner's machine account. The receiver
+uses a sealed Kerberos connection. Run a single pull on the destination DC with:
 
-client = DFSRReplicationClient(
-    binding, loadparm, credentials, local_root, domain_sid)
-try:
-    count = client.sync_once(group_guid, connection_guid, content_set_guid)
-finally:
-    client.close()
+```sh
+samba-tool domain dfsr sync -P
 ```
 
-`binding` is an RPC binding to the replication partner. The three GUIDs are
-the AD replication group, the outbound connection, and the content set.
-`discover_replication_targets(samdb)` can now find these GUIDs, the upstream
-DC name, and the local subscription path from a Samba AD DC database. The
-`sync_discovered_targets(samdb, loadparm, credentials, domain_sid)` helper
-uses that topology to run one pull pass on each enabled subscription. A
-`binding_factory` can override the default sealed Kerberos RPC binding. The
-same one-shot operation is available to administrators through
-`samba-tool domain dfsr sync`. Pass `--interval SECONDS` to keep polling in the
-foreground; a service manager can supervise that process. In periodic mode,
-partner failures are isolated and retried with exponential backoff; configure
-the bounds with `--retry-min` and `--retry-max`. There is not yet a native
-Samba service. The periodic worker observes the active weekly quarter-hour
-schedule from the connection, falling back to the replication-group schedule,
-and waits for the next open window before contacting a partner.
+For a foreground receiver that refreshes subscriptions every 20 seconds, run:
 
-The client pulls the version vector, pages update records, downloads each
-staged file stream, checks its SHA-1, and applies file data and NT security
-descriptors under `local_root`. The current stream reader supports the
-uncompressed XPRESS blocks emitted by this endpoint. The server reads each
+```sh
+samba-dfsr-sync -P --interval 20
+```
+
+Both entry points accept `--state-file`, `--retry-min` and `--retry-max`. The
+default catalog is `dfsr-client-state.sqlite3` under the private directory.
+The library interface in `python/samba/dfsr.py` remains available for clients
+that supply their own binding and content-set identifiers.
+
+The receiver decodes literal and XPRESS Huffman blocks and verifies the staged
+stream before publication. The server reads each
 regular file once to calculate the advertised SHA-1, then streams it from the
 same open descriptor in 8 KiB blocks as the client requests data. A change to
-the source size or timestamps invalidates the transfer. The receiver writes to
-a temporary file in the destination directory and verifies the stream before
-renaming it.
+the source size or timestamps invalidates the transfer. The receiver stages incoming file data under DfsrPrivate on the destination volume and verifies the stream before publication.
 
 When partners independently recreate a file at the same path, Windows can
 reject the Samba file's UID with a name-conflict tombstone. The pull client

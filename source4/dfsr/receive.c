@@ -1,4 +1,5 @@
-/* MS-FRS2 incoming staged streams. SPDX-License-Identifier: GPL-3.0-or-later */
+/* MS-FRS2 incoming staged streams. SPDX-License-Identifier: GPL-3.0-or-later
+ */
 #include "includes.h"
 #include "lib/util/byteorder.h"
 #include "lib/compression/lzxpress_huffman.h"
@@ -28,7 +29,9 @@ static size_t consume(DATA_BLOB *src, uint8_t *dst, size_t length)
 	return n;
 }
 
-static NTSTATUS wire_read(struct dfsr_reader *r, uint8_t *dst, size_t length,
+static NTSTATUS wire_read(struct dfsr_reader *r,
+			  uint8_t *dst,
+			  size_t length,
 			  bool allow_eof)
 {
 	size_t done = 0;
@@ -58,7 +61,8 @@ static NTSTATUS next_block(struct dfsr_reader *r)
 	encoded = IVAL(header, 4);
 	plain = IVAL(header, 8);
 	if (memcmp(header, "XBLO", 4) || !encoded || encoded > plain ||
-	    plain > DFSR_BLOCK_SIZE) {
+	    plain > DFSR_BLOCK_SIZE)
+	{
 		return NT_STATUS_INVALID_NETWORK_RESPONSE;
 	}
 	if (plain == encoded) {
@@ -66,8 +70,11 @@ static NTSTATUS next_block(struct dfsr_reader *r)
 	} else {
 		status = wire_read(r, r->compressed, encoded, false);
 		NT_STATUS_NOT_OK_RETURN(status);
-		if (lzxpress_huffman_decompress(r->compressed, encoded,
-						r->decoded, plain) != (ssize_t)plain) {
+		if (lzxpress_huffman_decompress(r->compressed,
+						encoded,
+						r->decoded,
+						plain) != (ssize_t)plain)
+		{
 			return NT_STATUS_INVALID_NETWORK_RESPONSE;
 		}
 	}
@@ -89,13 +96,17 @@ static NTSTATUS plain_read(struct dfsr_reader *r, uint8_t *dst, size_t length)
 	return NT_STATUS_OK;
 }
 
-static NTSTATUS receive_data(struct dfsr_reader *r, dfsr_write_fn write_data,
-			     uint64_t length, gnutls_hash_hd_t hash)
+static NTSTATUS receive_data(struct dfsr_reader *r,
+			     dfsr_write_fn write_data,
+			     uint64_t length,
+			     gnutls_hash_hd_t hash)
 {
 	uint8_t header[20];
 	NTSTATUS status = plain_read(r, header, sizeof(header));
 	NT_STATUS_NOT_OK_RETURN(status);
-	if (IVAL(header, 0) != 1 || BVAL(header, 8) != length || IVAL(header, 16)) {
+	if (IVAL(header, 0) != 1 || BVAL(header, 8) != length ||
+	    IVAL(header, 16))
+	{
 		return NT_STATUS_INVALID_NETWORK_RESPONSE;
 	}
 	if (gnutls_hash(hash, header, sizeof(header)) != 0) {
@@ -120,9 +131,12 @@ static NTSTATUS receive_data(struct dfsr_reader *r, dfsr_write_fn write_data,
 	return NT_STATUS_OK;
 }
 
-NTSTATUS dfsr_receive_stream(TALLOC_CTX *mem_ctx, void *context,
-			     dfsr_next_chunk_fn next, dfsr_write_fn write_data,
-			     const uint8_t expected_hash[20], struct dfsr_metadata *meta)
+NTSTATUS dfsr_receive_stream(TALLOC_CTX *mem_ctx,
+			     void *context,
+			     dfsr_next_chunk_fn next,
+			     dfsr_write_fn write_data,
+			     const uint8_t expected_hash[20],
+			     struct dfsr_metadata *meta)
 {
 	TALLOC_CTX *frame = talloc_stackframe();
 	struct dfsr_reader *r = talloc_zero(frame, struct dfsr_reader);
@@ -158,17 +172,25 @@ NTSTATUS dfsr_receive_stream(TALLOC_CTX *mem_ctx, void *context,
 		if (type == 4 && size == 0 && flags == 0) {
 			break;
 		}
-		if (flags == 1 && type == 1 && size == sizeof(metadata) && !have_meta) {
+		if (flags == 1 && type == 1 && size == sizeof(metadata) &&
+		    !have_meta)
+		{
 			status = plain_read(r, metadata, size);
 			have_meta = true;
-		} else if (flags == 1 && type == 6 && size && size <= DFSR_MAX_SD &&
-			   m.security_descriptor.data == NULL) {
-			m.security_descriptor = data_blob_talloc(frame, NULL, size);
+		} else if (flags == 1 && type == 6 && size &&
+			   size <= DFSR_MAX_SD &&
+			   m.security_descriptor.data == NULL)
+		{
+			m.security_descriptor = data_blob_talloc(frame,
+								 NULL,
+								 size);
 			if (!m.security_descriptor.data) {
 				status = NT_STATUS_NO_MEMORY;
 				goto out;
 			}
-			status = plain_read(r, m.security_descriptor.data, size);
+			status = plain_read(r,
+					    m.security_descriptor.data,
+					    size);
 		} else {
 			goto invalid;
 		}
@@ -176,7 +198,9 @@ NTSTATUS dfsr_receive_stream(TALLOC_CTX *mem_ctx, void *context,
 			goto out;
 		}
 	}
-	if (!have_meta || !m.security_descriptor.data || IVAL(metadata, 0) != 3) {
+	if (!have_meta || !m.security_descriptor.data ||
+	    IVAL(metadata, 0) != 3)
+	{
 		goto invalid;
 	}
 	m.attributes = IVAL(metadata, 40);
@@ -185,11 +209,15 @@ NTSTATUS dfsr_receive_stream(TALLOC_CTX *mem_ctx, void *context,
 	length = BVAL(metadata, 56);
 	directory = (m.attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
 	if (directory != (write_data == NULL) ||
-	    (directory && length != 0 && length != 4096)) {
+	    (directory && length != 0 && length != 4096))
+	{
 		goto invalid;
 	}
 	if (gnutls_hash_init(&hash, GNUTLS_DIG_SHA1) != 0 ||
-	    gnutls_hash(hash, m.security_descriptor.data, m.security_descriptor.length) != 0) {
+	    gnutls_hash(hash,
+			m.security_descriptor.data,
+			m.security_descriptor.length) != 0)
+	{
 		status = NT_STATUS_INTERNAL_ERROR;
 		goto out;
 	}
@@ -211,11 +239,13 @@ NTSTATUS dfsr_receive_stream(TALLOC_CTX *mem_ctx, void *context,
 	}
 	gnutls_hash_deinit(hash, digest);
 	hash = NULL;
-	if (!all_zero(expected_hash, 20) && memcmp(expected_hash, digest, 20)) {
+	if (!all_zero(expected_hash, 20) && memcmp(expected_hash, digest, 20))
+	{
 		status = NT_STATUS_DATA_ERROR;
 		goto out;
 	}
-	m.security_descriptor.data = talloc_steal(mem_ctx, m.security_descriptor.data);
+	m.security_descriptor.data = talloc_steal(mem_ctx,
+						  m.security_descriptor.data);
 	*meta = m;
 	status = NT_STATUS_OK;
 	goto out;

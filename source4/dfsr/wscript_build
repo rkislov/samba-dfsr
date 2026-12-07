@@ -1,10 +1,25 @@
 #!/usr/bin/env python
 
 bld.SAMBA_SUBSYSTEM('DFSR_RECEIVE',
-                    source='receive.c',
-                    deps='samba-util samba-errors LZXPRESS gnutls')
+                    source='receive.c transport.c',
+                    deps='samba-util samba-errors LZXPRESS gnutls RPC_NDR_FRSTRANS')
+
+if bld.AD_DC_BUILD_IS_ENABLED():
+    bld.SAMBA_SUBSYSTEM('DFSR_CLIENT',
+                        source='topology.c state.c receipt.c files.c sync.c worker.c',
+                        deps='DFSR_RECEIVE samdb samba-security auth_system_session '
+                             'NDR_DRSBLOBS NDR_XATTR tdb-wrap util_tdb sqlite3 '
+                             'dcerpc samba-hostconfig events xattr_tdb posix_eadb')
+    bld.SAMBA_BINARY('samba-dfsr-sync',
+                     source='main.c',
+                     deps='DFSR_CLIENT CMDLINE_S4 popt',
+                     install_path='${SBINDIR}')
+
+dfsr_pydeps = [bld.pyembed_libname(name) for name in ('pyrpc_util', 'pytalloc-util')]
+if bld.AD_DC_BUILD_IS_ENABLED():
+    dfsr_pydeps += ['DFSR_CLIENT', bld.pyembed_libname('pyparam_util')]
 
 bld.SAMBA_PYTHON('py_dfsr',
                  source='py_receive.c',
-                 deps='DFSR_RECEIVE',
+                 deps='DFSR_RECEIVE ' + ' '.join(dfsr_pydeps),
                  realname='samba/_dfsr.so')
