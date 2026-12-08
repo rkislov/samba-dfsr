@@ -18,6 +18,7 @@ if (( EUID == 0 )); then
     cp "$work"/results/*.rpm "$out/"
     exit 0
 fi
+bash "$(dirname -- "$0")/test-relocate-rpaths.sh"
 top=$(rpm --eval '%_topdir')
 source_dir=$(rpm --eval '%_sourcedir')
 mkdir -p "$source_dir"

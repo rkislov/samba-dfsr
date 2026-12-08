@@ -1,6 +1,8 @@
 name: ALT p11 DFS-R RPMs
 on:
   workflow_dispatch:
+  push:
+    tags: ['v*-dfsr*']
 permissions:
   contents: read
 jobs:
@@ -32,3 +34,49 @@ jobs:
           name: samba-dfsr-p11-${{ matrix.arch }}
           path: ${{ runner.temp }}/rpms/*.rpm
           if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: rpm
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: samba-dfsr-p11-*
+          path: rpms
+      - name: Verify the two RPM pairs and prepare checksums
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          spec=packaging/alt/samba-dfsr.spec
+          version=$(awk '$1 == "Version:" {print $2}' "$spec")
+          release=$(awk '$1 == "Release:" {print $2}' "$spec")
+          [[ "$version" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
+          [[ "$release" =~ ^alt[0-9]+[.]dfsr[0-9]+$ ]]
+          [[ "$TAG" == "v$version-${release#*.}" ]]
+          mkdir -p dist
+          for arch in x86_64 aarch64; do
+            for pkg in samba-dfsr samba-dfsr-tools; do
+              file="$pkg-$version-$release.$arch.rpm"
+              test -s "rpms/samba-dfsr-p11-$arch/$file"
+              cp "rpms/samba-dfsr-p11-$arch/$file" dist/
+            done
+          done
+          src="samba-dfsr-$version-$release.src.rpm"
+          test -s "rpms/samba-dfsr-p11-x86_64/$src"
+          cp "rpms/samba-dfsr-p11-x86_64/$src" dist/
+          ( cd dist && sha256sum ./*.rpm > SHA256SUMS )
+      - name: Publish the experimental ALT p11 release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --verify-tag --prerelease \
+            --title "Samba DFS-R $TAG (ALT p11)" \
+            --notes-file packaging/alt/release-notes.md \
+            dist/*.rpm dist/SHA256SUMS

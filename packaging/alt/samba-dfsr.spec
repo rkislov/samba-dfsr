@@ -1,6 +1,6 @@
 Name: samba-dfsr
 Version: 4.25.2
-Release: alt1.dfsr1
+Release: alt1.dfsr2
 
 Summary: Samba AD DC with experimental MS-FRS2 file replication
 License: GPL-3.0-or-later
@@ -9,6 +9,7 @@ Url: https://github.com/rkislov/samba-dfsr
 Source: %name-%version.tar.gz
 ExclusiveArch: x86_64 aarch64
 BuildRequires: gcc gcc-c++ make pkg-config bison flex perl-Parse-Yapp perl-JSON perl-Pod-Parser
+BuildRequires: binutils patchelf
 BuildRequires: rpm-build-python3 python3-dev python3-module-markdown python3-module-dns
 BuildRequires: libgnutls-devel libreadline-devel liblmdb-devel libldap-devel libpopt-devel
 BuildRequires: libacl-devel libattr-devel libarchive-devel libicu-devel libjansson-devel
@@ -45,6 +46,8 @@ export CFLAGS="%optflags"
 
 %install
 make install DESTDIR=%buildroot
+# Rewrite only the fork library search paths before the stock ALT ELF checks.
+python3 packaging/alt/relocate-rpaths.py %buildroot %dfsroot
 mkdir -p %buildroot%_bindir %buildroot%_unitdir
 ln -s %dfsroot/bin/samba-tool %buildroot%_bindir/samba-tool-dfsr
 install -m644 packaging/alt/samba-dfsr-dc.service packaging/alt/samba-dfsr-pull.service %buildroot%_unitdir/

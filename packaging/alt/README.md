@@ -3,7 +3,7 @@
 Пакет `samba-dfsr` устанавливает контроллер домена и библиотеки в `/opt/samba-dfsr`. Пакет `samba-dfsr-tools` содержит штатную команду `/opt/samba-dfsr/bin/samba-tool` и ссылку `/usr/bin/samba-tool-dfsr`. Устанавливайте оба RPM одного выпуска для архитектуры вашей системы.
 
 ```sh
-apt-get install ./samba-dfsr-4.25.2-alt1.dfsr1.*rpm ./samba-dfsr-tools-4.25.2-alt1.dfsr1.*rpm
+apt-get install ./samba-dfsr-4.25.2-alt1.dfsr2.*rpm ./samba-dfsr-tools-4.25.2-alt1.dfsr2.*rpm
 samba-tool-dfsr domain dfsr sync --help
 ```
 
@@ -23,3 +23,7 @@ git archive --format=tar.gz --prefix=samba-dfsr-4.25.2/ HEAD >input/samba-dfsr-4
 docker run --rm -v "$PWD:/src:ro" -v "$PWD/input:/input:ro" -v "$PWD/out:/out" alt:p11 bash /src/packaging/alt/build-container.sh
 docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out:ro" alt:p11 bash /src/packaging/alt/test-install.sh
 ```
+
+Перед полной сборкой контейнер проверяет небольшой тестовый RPM: штатная проверка ALT должна отклонить абсолютные пути в ELF и принять пути относительно `$ORIGIN`. Проверка установки сначала запускает команды форка и загружает нативный модуль DFS-R в чистом контейнере, затем повторяет это рядом со штатным Samba DC. Она не запускает контроллер домена и не проверяет репликацию Windows.
+
+При отправке тега вида `v4.25.2-dfsr2`, соответствующего версии и выпуску в spec, workflow публикует экспериментальный релиз только после успешной сборки и проверки установки на обеих архитектурах. Ручной запуск только сохраняет артефакты сборки.

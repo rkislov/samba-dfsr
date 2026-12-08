@@ -1,9 +1,64 @@
 #!/bin/bash
+# Run only in a clean disposable ALT p11 container with the RPMs in /out.
 set -euo pipefail
+export LC_ALL=C
+unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT PYTHONPATH PYTHONHOME
+export PYTHONNOUSERSITE=1
+if rpm -q samba-dc >/dev/null 2>&1 || rpm -q samba-dfsr >/dev/null 2>&1; then
+    echo 'Start this test in an image without either Samba DC package' >&2
+    exit 1
+fi
+cd /
 arch=$(rpm --eval '%_arch')
 sed -i 's|http://ftp.altlinux.org/pub/distributions/ALTLinux|http://mirror.yandex.ru/altlinux|g' /etc/apt/sources.list.d/*.list
 apt-get update
-apt-get install -y /out/samba-dfsr-4.*."$arch".rpm /out/samba-dfsr-tools-4.*."$arch".rpm
-/opt/samba-dfsr/sbin/samba -V
-samba-tool-dfsr domain dfsr sync --help
-/opt/samba-dfsr/bin/samba-tool domain dfsr sync --help
+shopt -s nullglob
+server=(/out/samba-dfsr-4.*."$arch".rpm)
+tools=(/out/samba-dfsr-tools-4.*."$arch".rpm)
+if (( ${#server[@]} != 1 || ${#tools[@]} != 1 )); then
+    echo "Expected exactly one server and one tools RPM for $arch" >&2
+    exit 1
+fi
+apt-get install -y "${server[@]}" "${tools[@]}"
+prefix=/opt/samba-dfsr
+test "$(readlink -f /usr/bin/samba-tool-dfsr)" = "$prefix/bin/samba-tool"
+mapfile -t native < <(find "$prefix/lib" -type f -path '*/samba/_dfsr*.so')
+if (( ${#native[@]} != 1 )); then
+    echo 'Expected exactly one native DFS-R Python module' >&2
+    exit 1
+fi
+probe_fork() {
+    "$prefix/sbin/samba" -V
+    local entry help option
+    for entry in /usr/bin/samba-tool-dfsr "$prefix/bin/samba-tool"; do
+        help=$("$entry" domain dfsr sync --help)
+        for option in --state-file --interval --retry-min --retry-max; do
+            grep -qF -- "$option" <<< "$help"
+        done
+    done
+    PYTHONPATH="$(dirname "$(dirname "${native[0]}")")" python3 - "${native[0]}" <<'PY'
+from pathlib import Path
+import sys
+from samba import _dfsr
+
+assert Path(_dfsr.__file__).resolve() == Path(sys.argv[1]).resolve(), _dfsr.__file__
+assert callable(_dfsr.receive)
+PY
+    local libs
+    libs=$(ldd "$prefix/sbin/samba")
+    ! grep -Fq 'not found' <<< "$libs" || { printf '%s\n' "$libs" >&2; return 1; }
+    grep -Fq "$prefix/" <<< "$libs"
+}
+probe_fork
+# Co-install the distribution DC as a separate library set; do not start a domain service.
+apt-get install -y samba-dc
+stock="$(rpm --eval '%_libdir')/samba-dc/sbin/samba"
+test "$(rpm -qf --qf '%{NAME}' "$stock")" = samba-dc
+"$stock" -V
+libs=$(ldd "$stock")
+if grep -Eq 'not found|/opt/samba-dfsr' <<< "$libs"; then
+    printf '%s\n' "$libs" >&2
+    exit 1
+fi
+probe_fork
+echo 'PASS: both fork entry points and native DFS-R load with and without stock Samba.'
