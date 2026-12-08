@@ -1,6 +1,6 @@
 Name: samba-dfsr
 Version: 4.25.2
-Release: alt1.dfsr2
+Release: alt1.dfsr3
 
 Summary: Samba AD DC with experimental MS-FRS2 file replication
 License: GPL-3.0-or-later
@@ -9,7 +9,7 @@ Url: https://github.com/rkislov/samba-dfsr
 Source: %name-%version.tar.gz
 ExclusiveArch: x86_64 aarch64
 BuildRequires: gcc gcc-c++ make pkg-config bison flex perl-Parse-Yapp perl-JSON perl-Pod-Parser
-BuildRequires: binutils patchelf
+BuildRequires: binutils cpio patchelf
 BuildRequires: rpm-build-python3 python3-dev python3-module-markdown python3-module-dns
 BuildRequires: libgnutls-devel libreadline-devel liblmdb-devel libldap-devel libpopt-devel
 BuildRequires: libacl-devel libattr-devel libarchive-devel libicu-devel libjansson-devel
@@ -20,6 +20,9 @@ BuildRequires: python3-module-setuptools gpgme2-devel python3-module-gpg
 Requires: python3-module-dns python3-module-cryptography
 
 %define dfsroot /opt/samba-dfsr
+# These modules are imported through the fork's own site-packages, not the
+# system Python path. The tools RPM requires the exact package containing them.
+%define __find_requires_filter /usr/bin/python3 "%_builddir/%name-%version/packaging/alt/filter-private-python-requires.py" "%buildroot%dfsroot/lib/python3/site-packages"
 
 %description
 Samba 4.25.2 with the experimental DFS-R RPC endpoint, journal and receiver.

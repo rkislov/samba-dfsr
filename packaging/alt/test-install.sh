@@ -20,6 +20,8 @@ if (( ${#server[@]} != 1 || ${#tools[@]} != 1 )); then
     exit 1
 fi
 apt-get install -y "${server[@]}" "${tools[@]}"
+# The fork does not make Samba modules available on system Python's search path.
+python3 -I -c 'from importlib.util import find_spec; assert find_spec("samba") is None'
 prefix=/opt/samba-dfsr
 test "$(readlink -f /usr/bin/samba-tool-dfsr)" = "$prefix/bin/samba-tool"
 mapfile -t native < <(find "$prefix/lib" -type f -path '*/samba/_dfsr*.so')
@@ -39,10 +41,13 @@ probe_fork() {
     PYTHONPATH="$(dirname "$(dirname "${native[0]}")")" python3 - "${native[0]}" <<'PY'
 from pathlib import Path
 import sys
-from samba import _dfsr
+import ldb
+from samba import _dfsr, key_credential_link
 
 assert Path(_dfsr.__file__).resolve() == Path(sys.argv[1]).resolve(), _dfsr.__file__
 assert callable(_dfsr.receive)
+assert Path(key_credential_link.__file__).resolve().is_relative_to(Path(sys.argv[1]).parent.resolve())
+assert Path(ldb.__file__).resolve().is_relative_to(Path(sys.argv[1]).parent.parent.resolve())
 PY
     local libs
     libs=$(ldd "$prefix/sbin/samba")

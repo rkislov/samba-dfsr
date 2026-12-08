@@ -19,6 +19,7 @@ if (( EUID == 0 )); then
     exit 0
 fi
 bash "$(dirname -- "$0")/test-relocate-rpaths.sh"
+bash "$(dirname -- "$0")/test-private-python-requires.sh"
 top=$(rpm --eval '%_topdir')
 source_dir=$(rpm --eval '%_sourcedir')
 mkdir -p "$source_dir"
