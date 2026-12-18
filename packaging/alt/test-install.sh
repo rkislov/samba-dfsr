@@ -19,6 +19,9 @@ if (( ${#server[@]} != 1 || ${#tools[@]} != 1 )); then
     exit 1
 fi
 p11_install "${server[@]}" "${tools[@]}"
+# Verify SQLite comes from the RPM's runtime requirements, not a test setup package.
+rpm -q python3-modules-sqlite3
+python3 -I -c 'import sqlite3; assert sqlite3.connect(":memory:").execute("select 1").fetchone() == (1,)'
 # The fork does not make Samba modules available on system Python's search path.
 python3 -I -c 'from importlib.util import find_spec; assert find_spec("samba") is None'
 prefix=/opt/samba-dfsr

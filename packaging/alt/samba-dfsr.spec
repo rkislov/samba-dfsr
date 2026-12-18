@@ -1,6 +1,6 @@
 Name: samba-dfsr
 Version: 4.25.2
-Release: alt1.dfsr4
+Release: alt1.dfsr5
 
 Summary: Samba AD DC with experimental MS-FRS2 file replication
 License: GPL-3.0-or-later
@@ -18,6 +18,7 @@ BuildRequires: liburing-devel libutf8proc-devel libsqlite3-devel libkeyutils-dev
 BuildRequires: python3-module-cryptography rpcgen libsystemd-devel zlib-devel libxslt
 BuildRequires: python3-module-setuptools gpgme2-devel python3-module-gpg
 Requires: python3-module-dns python3-module-cryptography
+Requires: python3-modules-sqlite3
 
 %define dfsroot /opt/samba-dfsr
 # These modules are imported through the fork's own site-packages, not the
