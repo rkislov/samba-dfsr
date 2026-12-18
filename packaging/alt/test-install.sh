@@ -31,6 +31,17 @@ if (( ${#native[@]} != 1 )); then
     echo 'Expected exactly one native DFS-R Python module' >&2
     exit 1
 fi
+# Use glibc's trace mode on these known, dynamically linked Samba binaries.
+# The minimal p11 image does not ship the ldd wrapper.
+trace_libraries() {
+    local trace
+    trace=$(LD_TRACE_LOADED_OBJECTS=1 "$1") || return
+    if ! grep -Fq 'libc.so.6 => /' <<< "$trace" || grep -Fq 'not found' <<< "$trace"; then
+        printf 'Library trace failed for %s:\n%s\n' "$1" "$trace" >&2
+        return 1
+    fi
+    printf '%s\n' "$trace"
+}
 probe_fork() {
     "$prefix/sbin/samba" -V
     local entry help option
@@ -52,8 +63,7 @@ assert Path(key_credential_link.__file__).resolve().is_relative_to(Path(sys.argv
 assert Path(ldb.__file__).resolve().is_relative_to(Path(sys.argv[1]).parent.parent.resolve())
 PY
     local libs
-    libs=$(ldd "$prefix/sbin/samba")
-    ! grep -Fq 'not found' <<< "$libs" || { printf '%s\n' "$libs" >&2; return 1; }
+    libs=$(trace_libraries "$prefix/sbin/samba")
     grep -Fq "$prefix/" <<< "$libs"
 }
 probe_fork
@@ -62,8 +72,8 @@ p11_install samba-dc
 stock="$(rpm --eval '%_libdir')/samba-dc/sbin/samba"
 test "$(rpm -qf --qf '%{NAME}' "$stock")" = samba-dc
 "$stock" -V
-libs=$(ldd "$stock")
-if grep -Eq 'not found|/opt/samba-dfsr' <<< "$libs"; then
+libs=$(trace_libraries "$stock")
+if grep -Fq "$prefix/" <<< "$libs"; then
     printf '%s\n' "$libs" >&2
     exit 1
 fi
