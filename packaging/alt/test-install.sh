@@ -10,8 +10,7 @@ if rpm -q samba-dc >/dev/null 2>&1 || rpm -q samba-dfsr >/dev/null 2>&1; then
 fi
 cd /
 arch=$(rpm --eval '%_arch')
-sed -i 's|http://ftp.altlinux.org/pub/distributions/ALTLinux|http://mirror.yandex.ru/altlinux|g' /etc/apt/sources.list.d/*.list
-apt-get update
+source /src/packaging/alt/p11-install.sh
 shopt -s nullglob
 server=(/out/samba-dfsr-4.*."$arch".rpm)
 tools=(/out/samba-dfsr-tools-4.*."$arch".rpm)
@@ -19,7 +18,7 @@ if (( ${#server[@]} != 1 || ${#tools[@]} != 1 )); then
     echo "Expected exactly one server and one tools RPM for $arch" >&2
     exit 1
 fi
-apt-get install -y "${server[@]}" "${tools[@]}"
+p11_install "${server[@]}" "${tools[@]}"
 # The fork does not make Samba modules available on system Python's search path.
 python3 -I -c 'from importlib.util import find_spec; assert find_spec("samba") is None'
 prefix=/opt/samba-dfsr
@@ -56,7 +55,7 @@ PY
 }
 probe_fork
 # Co-install the distribution DC as a separate library set; do not start a domain service.
-apt-get install -y samba-dc
+p11_install samba-dc
 stock="$(rpm --eval '%_libdir')/samba-dc/sbin/samba"
 test "$(rpm -qf --qf '%{NAME}' "$stock")" = samba-dc
 "$stock" -V

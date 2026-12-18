@@ -1,6 +1,6 @@
 Name: samba-dfsr
 Version: 4.25.2
-Release: alt1.dfsr3
+Release: alt1.dfsr4
 
 Summary: Samba AD DC with experimental MS-FRS2 file replication
 License: GPL-3.0-or-later
